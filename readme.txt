@@ -2,7 +2,7 @@
 Contributors: ohiowebpro
 Tags: pdf, download, downloader
 Requires at least: 5.9.3
-Tested up to: 5.9.3
+Tested up to: 6.9
 Stable tag: 1.0.10
 Requires PHP: 7.4
 License: GPLv2 or later
@@ -60,3 +60,6 @@ Developers who use Bootstrap and ACF in custom themes
 
 = 1.0 =
 * First version
+
+= 1.0.12 =
+* Single page fix

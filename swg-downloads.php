@@ -2,7 +2,7 @@
 /**
  * Plugin Name: SWG Downloads
  * Description: Simple downloader based on ACF and Bootstrap intended for WordPress theme developers
- * Version: 1.0.11
+ * Version: 1.0.12
  * Author: Eric Griffiths
  * Author URI: https://stonewallgroup.com
  * License: GPLv2 or later
@@ -11,7 +11,7 @@
 
 /*
  *  TODO: get all ACF fields and make them available in the templates
- *  TODO: Show count number in list
+ *
 */
 
 
@@ -23,13 +23,13 @@ include( plugin_dir_path( __FILE__ ) . '/includes/init.php');
  */
 add_action('init', function(){
     if(function_exists('get_field')) {
-        $w = wp_kses(get_field('swg_thumbnail_image_width', 'options'),null);
-        $h = wp_kses(get_field('swg_thumbnail_image_height', 'options'),null);
+        $w = (int) get_field('swg_thumbnail_image_width', 'options');
+        $h = (int) get_field('swg_thumbnail_image_height', 'options');
     }
-    if (!$w) {
+    if (!isset($w)) {
         $w = 150;
     }
-    if (!$h) {
+    if (!isset($h)) {
         $h = 100;
     }
     add_image_size( 'swg_download_thumb', $w, $h, true );
@@ -105,22 +105,35 @@ function swg_downloads_locate_template($template) {
 /**
  * Build the template
  */
-function swg_downloads_get_temp($id,$temp='single.php') {
+function swg_downloads_get_temp($id, $temp = 'single.php') {
 
-    $url = trailingslashit(get_site_url()).'swg_downloads/swg_download_id/'.$id;
-    $img = get_field('thumbnail',$id);
+    $url = trailingslashit(get_site_url()) . 'swg_downloads/swg_download_id/' . $id;
+    $img = get_field('thumbnail', $id);
 
-    $dl['url']           =  $url;
-    $dl['thumbnail']     =  $img['sizes']['swg_download_thumb'];
-    $dl['thumbnail_alt'] =  $img['alt'];
-    $dl['width']         =  $img['sizes']['swg_download_thumb-width'];
-    $dl['height']        =  $img['sizes']['swg_download_thumb-height'];
-    $dl['button_text']   =  sanitize_text_field(get_field('button_text',$id));
-    $dl['title']         =  sanitize_text_field(get_the_title($id));
+    $dl = [];
+
+    $dl['url'] = $url;
+
+    // Only read array offsets if we actually got an image array back
+    if (is_array($img)) {
+        $dl['thumbnail']     = isset($img['sizes']['swg_download_thumb']) ? $img['sizes']['swg_download_thumb'] : '';
+        $dl['thumbnail_alt'] = isset($img['alt']) ? $img['alt'] : '';
+        $dl['width']         = isset($img['sizes']['swg_download_thumb-width']) ? $img['sizes']['swg_download_thumb-width'] : '';
+        $dl['height']        = isset($img['sizes']['swg_download_thumb-height']) ? $img['sizes']['swg_download_thumb-height'] : '';
+    } else {
+        // Fallbacks when no thumbnail is set / field returns false
+        $dl['thumbnail']     = '';
+        $dl['thumbnail_alt'] = '';
+        $dl['width']         = '';
+        $dl['height']        = '';
+    }
+
+    $dl['button_text'] = sanitize_text_field(get_field('button_text', $id));
+    $dl['title']       = sanitize_text_field(get_the_title($id));
 
     $template = swg_downloads_locate_template($temp);
 
-    return load_template($template,false, $dl);
+    return load_template($template, false, $dl);
 }
 
 
@@ -264,42 +277,72 @@ add_filter( 'query_vars', function($vars){
     return $vars;
 });
 
-
-// detect and forward
-add_action( 'pre_get_posts', function($query){
-    // check if the user is requesting an admin page
-    // or current query is not the main query
-    if ( is_admin() || ! $query->is_main_query() ){
+/**
+ * Handle redirect + increment count for a download.
+ */
+function swg_downloads_redirect_and_count( $id ) {
+    if ( ! function_exists( 'get_field' ) ) {
         return;
     }
-    if (!function_exists('get_field')) {
-        return;
-    }
-    $swg_download_id = get_query_var( 'swg_download_id' );
-    // add meta_query elements
-    if( !empty( $swg_download_id ) ){
 
-        $args = array('p'=>$swg_download_id, 'post_type'=>'swg_downloads', 'limit'=> '1');
-        $loop = new WP_Query($args);
-        // Start loop for posts
-        $loop->the_post();
-        $id = get_the_id();
-        $count = sanitize_text_field(get_field('downloads',$id));
-        if (!$count || is_nan($count)) {
-            $count = 0;
-        }
-        $type = sanitize_text_field(get_field('download_type',get_the_id()));
-        if ($type == 'file') {
-            $download_file = get_field('download_file',$id);
+    // Get and normalize current count
+    $count = get_field( 'downloads', $id );
+    if ( ! is_numeric( $count ) ) {
+        $count = 0;
+    }
+    $count = (int) $count;
+
+    // Determine URL based on type
+    $type = sanitize_text_field( get_field( 'download_type', $id ) );
+    $url  = '';
+
+    if ( $type === 'file' ) {
+        $download_file = get_field( 'download_file', $id );
+        if ( is_array( $download_file ) && ! empty( $download_file['url'] ) ) {
             $url = $download_file['url'];
-        } else {
-            $url = get_field('download_url',$id);
         }
-        update_field('downloads', $count+1, $id);
-        wp_reset_postdata();
-        if($url) {
-            wp_redirect(sanitize_url($url));
-            exit;
-        }
+    } else {
+        $url = get_field( 'download_url', $id );
+    }
+
+    if ( ! empty( $url ) ) {
+        // Increment count
+        update_field( 'downloads', $count + 1, $id );
+
+        // Redirect to download
+        wp_redirect( esc_url_raw( $url ), 303 );
+        exit;
+    }
+}
+
+/**
+ * Redirect single swg_downloads posts to their download URL and bump count.
+ */
+add_action( 'template_redirect', function () {
+    if ( is_admin() ) {
+        return;
+    }
+
+    if ( is_singular( 'swg_downloads' ) ) {
+        $id = get_queried_object_id();
+        swg_downloads_redirect_and_count( $id );
+    }
+} );
+
+// detect and forward for /swg_downloads/swg_download_id/{id}
+add_action( 'pre_get_posts', function ( $query ) {
+    if ( is_admin() || ! $query->is_main_query() ) {
+        return;
+    }
+
+    if ( ! function_exists( 'get_field' ) ) {
+        return;
+    }
+
+    $swg_download_id = get_query_var( 'swg_download_id' );
+
+    if ( ! empty( $swg_download_id ) ) {
+        $id = (int) $swg_download_id;
+        swg_downloads_redirect_and_count( $id );
     }
 }, 1 );
