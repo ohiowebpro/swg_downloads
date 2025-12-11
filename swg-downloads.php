@@ -2,7 +2,7 @@
 /**
  * Plugin Name: SWG Downloads
  * Description: Simple downloader based on ACF and Bootstrap intended for WordPress theme developers
- * Version: 1.0.11
+ * Version: 1.0.12
  * Author: Eric Griffiths
  * Author URI: https://stonewallgroup.com
  * License: GPLv2 or later
@@ -11,7 +11,7 @@
 
 /*
  *  TODO: get all ACF fields and make them available in the templates
- *  TODO: Show count number in list
+ *
 */
 
 
@@ -23,8 +23,8 @@ include( plugin_dir_path( __FILE__ ) . '/includes/init.php');
  */
 add_action('init', function(){
     if(function_exists('get_field')) {
-        $w = wp_kses(get_field('swg_thumbnail_image_width', 'options'),null);
-        $h = wp_kses(get_field('swg_thumbnail_image_height', 'options'),null);
+        $w = (int) get_field('swg_thumbnail_image_width', 'options');
+        $h = (int) get_field('swg_thumbnail_image_height', 'options');
     }
     if (!isset($w)) {
         $w = 150;
@@ -310,7 +310,7 @@ function swg_downloads_redirect_and_count( $id ) {
         update_field( 'downloads', $count + 1, $id );
 
         // Redirect to download
-        wp_redirect( esc_url_raw( $url ) );
+        wp_redirect( esc_url_raw( $url ), 303 );
         exit;
     }
 }

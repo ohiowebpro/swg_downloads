@@ -2,25 +2,32 @@
 /**
  * Check for acf pro plugin.
  */
-add_action('admin_notices', function() {
-    $plugin_messages = array();
-    include_once( ABSPATH . 'wp-admin/includes/plugin.php' );
-    $aRequired_plugins = array(
-        array('name'=>'Advanced Custom Fields Pro', 'download'=>'https://www.advancedcustomfields.com/pro/', 'path'=>'advanced-custom-fields-pro/acf.php'),
-    );
-    foreach($aRequired_plugins as $aPlugin) {
-        if(!is_plugin_active( $aPlugin['path'] )) {
-            $plugin_messages[] = '<div class="notice notice-error"> <p>The SWG Downloads plugin recommends you to install the '.$aPlugin['name'].' plugin.  <a target="_blank" href="'.$aPlugin['download'].'">View site.</a></p></div>';
-        }
+add_action( 'admin_notices', function() {
+
+    // If ACF Pro OR regular ACF is active → do nothing
+    if ( class_exists( 'ACF' ) ) {
+        return;
     }
-    if(count($plugin_messages) > 0) {
-        foreach($plugin_messages as $message) {
-            echo '
-                '.$message.'
-            ';
-        }
+
+    // plugin.php is only needed when we are checking active plugins
+    include_once ABSPATH . 'wp-admin/includes/plugin.php';
+
+    // If ACF Pro plugin file is active → also skip
+    if ( is_plugin_active( 'advanced-custom-fields-pro/acf.php' ) ) {
+        return;
     }
-});
+
+    // Otherwise show required plugin notice
+    ?>
+    <div class="notice notice-error">
+        <p>
+            The <strong>SWG Downloads</strong> plugin requires
+            <strong>Advanced Custom Fields Pro</strong>.<br>
+            <a href="https://www.advancedcustomfields.com/pro/" target="_blank">Download ACF Pro</a>
+        </p>
+    </div>
+    <?php
+} );
 
 /**
  * Init CPT and category.
